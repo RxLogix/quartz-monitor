@@ -18,9 +18,21 @@ elsewhere. The Gradle plugin classpath (Maven group `org.apache.grails`) is reso
 `buildscript {}` block in `build.gradle`; there is no `buildSrc`.
 
 - `./gradlew build` — compile + assemble the plugin JAR
-- `./gradlew check` / `./gradlew test` — run tests (JUnit Platform). Note: there are currently no
-  test sources in the repo; the `src/test/projects` test-harness apps referenced in `changes.md`
-  were removed (commit `33d376e`).
+
+> **Asset packaging is deliberately hand-wired in `build.gradle` (do not remove).** asset-pipeline's
+> `assetPluginPackage` defaults its `destinationDirectory` to `build/resources/main` — the dir
+> `processResources` owns. `processResources` depends on `assetPluginPackage` and then cleans its own
+> output dir, so `META-INF/assets` is deleted *after* being written and the JAR nondeterministically
+> ships with **no assets** (host apps then 404 on the plugin's CSS/JS). The fix redirects the task to
+> its own dir: an `afterEvaluate {}` block points `assetPluginPackage.destinationDirectory` at
+> `build/packagedAssets/META-INF`, and `jar` packages `from packagedAssetsDir`. The override *must* be
+> in `afterEvaluate` — the asset plugin sets `destinationDirectory` in its own `afterEvaluate`, so a
+> plain `.set()` at config time is silently overwritten. If you touch the `jar`/asset block, re-verify
+> the JAR actually contains `META-INF/assets/*` (not 0 entries) with a clean build.
+- `./gradlew check` / `./gradlew test` — run tests (Spock on JUnit Platform). Unit specs live in
+  `src/test/groovy/grails/plugins/quartz/` (`QuartzControllerSpec`, `QuartzDisplayJobSpec`); run one
+  with `./gradlew test --tests '*QuartzControllerSpec'`. The old `src/test/projects` harness apps
+  referenced in `changes.md` were removed (commit `33d376e`) and are unrelated.
 - `./gradlew publishToMavenLocal` (a.k.a. `install`) — publish a snapshot to `~/.m2` for local
   consumption by a host app
 - `./gradlew publish` — publish to GitHub Packages and Nexus (see credentials below)

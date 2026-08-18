@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.Rxlogix:quartz-monitor:7.0.0-M1'
+    implementation 'com.github.Rxlogix:quartz-monitor:7.0.0-M2'
 }
 ```
 

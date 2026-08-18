@@ -6,9 +6,9 @@ buildscript {
     }
     dependencies {
         classpath platform("org.apache.grails:grails-bom:$grailsVersion")
-        classpath "org.apache.grails:grails-gradle-plugins"
+        classpath "org.apache.grails:grails-gradle-plugins:$grailsVersion"
+        classpath "cloud.wondrify:asset-pipeline-gradle"                  // version from BOM
         classpath "com.gorylenko.gradle-git-properties:gradle-git-properties:4.0.1"
-        classpath "cloud.wondrify:asset-pipeline-gradle:5.0.34"
     }
 }
 
@@ -30,27 +30,27 @@ repositories {
 }
 
 dependencies {
-    console "org.apache.grails:grails-console"
-    developmentOnly("org.springframework.boot:spring-boot-devtools")
-
     implementation platform("org.apache.grails:grails-bom:$grailsVersion")
-    implementation("org.springframework.boot:spring-boot-autoconfigure")
-    implementation("org.springframework.boot:spring-boot-starter-logging")
-    implementation("org.springframework.boot:spring-boot-starter-validation")
+
     implementation("org.apache.grails:grails-core")
-    implementation("org.apache.grails:grails-logging")
     implementation("org.apache.grails:grails-controllers")
-    implementation("org.apache.grails.web:grails-web-mvc")
+    // Provides the Interceptor trait injector + InterceptorArtefactHandler — required at COMPILE
+    // time so ExecuteActionInterceptor gets the grails.artefact.Interceptor trait applied and is
+    // registered as an interceptor artefact. Without it the class is a plain POGO and never fires.
+    implementation("org.apache.grails:grails-interceptors")
+    implementation("org.apache.grails:grails-web-boot")
+    // GSP support — the plugin ships grails-app/views (the console layout override)
     implementation("org.apache.grails:grails-gsp")
     implementation("org.apache.grails.views:grails-web-gsp")
     implementation("org.apache.grails.views:grails-web-gsp-taglib")
+    implementation("org.springframework.boot:spring-boot-autoconfigure")
+    implementation("org.springframework.boot:spring-boot-starter-logging")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+
+    console("org.apache.grails:grails-console")
+    runtimeOnly("org.apache.tomcat:tomcat-jdbc")
+
     implementation("org.apache.grails:grails-quartz:4.0.1")
-
-    assets "org.apache.grails:grails-dependencies-assets"
-
-    compileOnly("jakarta.servlet:jakarta.servlet-api")
-
-    profile "org.apache.grails.profiles:plugin"
 
     testImplementation("org.apache.grails.testing:grails-testing-support-core")
     testImplementation("org.apache.grails:grails-testing-support-web")
@@ -78,8 +78,30 @@ generateGitProperties.outputs.upToDateWhen {
     false
 } // make sure the generateGitProperties task always executes (even when git.properties is not changed)
 
+assets {
+    packagePlugin = true
+    minifyJs = true
+    minifyCss = true
+    enableSourceMaps = false
+}
+
+// assetPluginPackage defaults its destinationDirectory to build/resources/main, the
+// directory processResources owns. processResources depends on assetPluginPackage and
+// then cleans its own output dir, so META-INF/assets is deleted after being written and
+// the plugin jar ships with no assets at all (70 entries instead of ~1081). Which way it
+// falls is not deterministic. Give the task a directory of its own and feed the jar from it.
+def packagedAssetsDir = layout.buildDirectory.dir('packagedAssets')
+afterEvaluate {
+    // the asset-pipeline plugin sets destinationDirectory in its own afterEvaluate,
+    // so this override has to run afterwards to stick
+    tasks.named('assetPluginPackage') {
+        destinationDirectory = packagedAssetsDir.map { it.dir('META-INF') }
+    }
+}
+
 jar {
-    dependsOn generateGitProperties
+    dependsOn generateGitProperties, tasks.named('assetPluginPackage')
+    from packagedAssetsDir
     manifest {
         attributes("Built-By": System.getProperty("user.name"))
         attributes(["Plugin-Version"        : version,
@@ -112,12 +134,6 @@ tasks.withType(Test).configureEach {
 }
 
 bootJar.enabled = false
-
-assets {
-    packagePlugin = true
-    minifyJs = true
-    minifyCss = true
-}
 
 publishing {
     publications {
