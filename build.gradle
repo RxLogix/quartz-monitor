@@ -1,39 +1,71 @@
-plugins {
-    id "groovy"
-    id "idea"
-    id "org.grails.grails-web"
-    id "org.grails.grails-gsp"
-    id "org.grails.grails-plugin"
-    id "eclipse"
-    id "com.gorylenko.gradle-git-properties"
-    id "maven-publish"
-    id "com.bertramlabs.asset-pipeline"
+buildscript {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        maven { url = 'https://repo.grails.org/grails/restricted' }
+    }
+    dependencies {
+        classpath platform("org.apache.grails:grails-bom:$grailsVersion")
+        classpath "org.apache.grails:grails-gradle-plugins:$grailsVersion"
+        classpath "cloud.wondrify:asset-pipeline-gradle"                  // version from BOM
+        classpath "com.gorylenko.gradle-git-properties:gradle-git-properties:4.0.1"
+    }
 }
+
+apply plugin: "groovy"
+apply plugin: "eclipse"
+apply plugin: "idea"
+apply plugin: "org.apache.grails.gradle.grails-plugin"
+apply plugin: "org.apache.grails.gradle.grails-gsp"
+apply plugin: "maven-publish"
+apply plugin: "com.gorylenko.gradle-git-properties"
+apply plugin: "cloud.wondrify.asset-pipeline"
 
 group = "org.grails.plugins"
 
 repositories {
     mavenLocal()
     mavenCentral()
-    maven { url "https://repo.grails.org/grails/core" }
+    maven { url = 'https://repo.grails.org/grails/restricted' }
 }
 
 dependencies {
-    developmentOnly("org.springframework.boot:spring-boot-devtools")
-    implementation("org.grails:grails-core")
-    implementation("org.grails:grails-logging")
-    implementation("org.grails:grails-plugin-databinding")
-    implementation("org.grails:grails-plugin-url-mappings")
-    implementation("org.grails:grails-web-boot")
-    implementation("org.grails.plugins:gsp")
-    implementation("org.grails:grails-web-boot")
+    implementation platform("org.apache.grails:grails-bom:$grailsVersion")
 
+    implementation("org.apache.grails:grails-core")
+    implementation("org.apache.grails:grails-controllers")
+    // Provides the Interceptor trait injector + InterceptorArtefactHandler — required at COMPILE
+    // time so ExecuteActionInterceptor gets the grails.artefact.Interceptor trait applied and is
+    // registered as an interceptor artefact. Without it the class is a plain POGO and never fires.
+    implementation("org.apache.grails:grails-interceptors")
+    implementation("org.apache.grails:grails-web-boot")
+    // GSP support — the plugin ships grails-app/views (the console layout override)
+    implementation("org.apache.grails:grails-gsp")
+    implementation("org.apache.grails.views:grails-web-gsp")
+    implementation("org.apache.grails.views:grails-web-gsp-taglib")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.boot:spring-boot-starter-logging")
     implementation("org.springframework.boot:spring-boot-starter-validation")
-    implementation "com.bertramlabs.plugins:asset-pipeline-grails:4.3.0"
 
-    implementation 'org.grails.plugins:quartz:3.0.0'
+    console("org.apache.grails:grails-console")
+    runtimeOnly("org.apache.tomcat:tomcat-jdbc")
+
+    implementation("org.apache.grails:grails-quartz:4.0.1")
+
+    testImplementation("org.apache.grails.testing:grails-testing-support-core")
+    testImplementation("org.apache.grails:grails-testing-support-web")
+    testImplementation("org.spockframework:spock-core")
+    // Spock mock engine for concrete (non-interface) classes — transitive in Grails 6, explicit in 7
+    testImplementation("net.bytebuddy:byte-buddy")
+    testRuntimeOnly("net.bytebuddy:byte-buddy-agent")
+}
+
+compileJava.options.release = 17
+
+// Groovy invokedynamic must be disabled for Grails 7.0.x
+// https://github.com/apache/grails-core/issues/15321
+tasks.withType(GroovyCompile).configureEach {
+    groovyOptions.optimizationOptions.indy = false
 }
 
 gitProperties {
@@ -46,8 +78,30 @@ generateGitProperties.outputs.upToDateWhen {
     false
 } // make sure the generateGitProperties task always executes (even when git.properties is not changed)
 
+assets {
+    packagePlugin = true
+    minifyJs = true
+    minifyCss = true
+    enableSourceMaps = false
+}
+
+// assetPluginPackage defaults its destinationDirectory to build/resources/main, the
+// directory processResources owns. processResources depends on assetPluginPackage and
+// then cleans its own output dir, so META-INF/assets is deleted after being written and
+// the plugin jar ships with no assets at all (70 entries instead of ~1081). Which way it
+// falls is not deterministic. Give the task a directory of its own and feed the jar from it.
+def packagedAssetsDir = layout.buildDirectory.dir('packagedAssets')
+afterEvaluate {
+    // the asset-pipeline plugin sets destinationDirectory in its own afterEvaluate,
+    // so this override has to run afterwards to stick
+    tasks.named('assetPluginPackage') {
+        destinationDirectory = packagedAssetsDir.map { it.dir('META-INF') }
+    }
+}
+
 jar {
-    dependsOn generateGitProperties
+    dependsOn generateGitProperties, tasks.named('assetPluginPackage')
+    from packagedAssetsDir
     manifest {
         attributes("Built-By": System.getProperty("user.name"))
         attributes(["Plugin-Version"        : version,
@@ -60,36 +114,26 @@ jar {
     exclude 'git.properties'
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion("11")
-}
-
 task sourceJar(type: Jar) {
-    classifier = 'sources'
+    archiveClassifier = 'sources'
     from sourceSets.main.allSource
 }
 
 task packageJavadoc(type: Jar) {
     from javadoc
-    classifier = 'javadoc'
+    archiveClassifier = 'javadoc'
 }
 
 task packageGroovydoc(type: Jar) {
     from groovydoc
-    classifier = 'groovydoc'
+    archiveClassifier = 'groovydoc'
 }
 
-tasks.withType(Test) {
+tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }
 
 bootJar.enabled = false
-
-assets {
-    packagePlugin = true
-    minifyJs = true
-    minifyCss = true
-}
 
 publishing {
     publications {

@@ -5,7 +5,7 @@ import grails.plugins.Plugin
 import grails.plugins.quartz.QuartzMonitorJobFactory
 
 class QuartzMonitorGrailsPlugin extends Plugin {
-    def grailsVersion = "6.2.0 > *"
+    def grailsVersion = "7.0.0 > *"
 
     def author = "James Cook"
     def authorEmail = "grails@jamescookie.com"

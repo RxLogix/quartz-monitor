@@ -7,7 +7,7 @@ Allows you to view and administer all your Quartz jobs in one place.
 This plugin requires the [Quartz](http://grails.org/plugin/quartz) and [Asset Pipeline](http://grails.org/plugin/asset-pipeline) plugins to run.
 
 ## Installation
-Add dependency to your build.gradle for Grails 6.x:
+Add dependency to your build.gradle for Grails 7.x:
 
 ```
 repositories {
@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    compile 'com.github.Rxlogix:quartz-monitor:6.0-jdk11-M3'
+    implementation 'com.github.Rxlogix:quartz-monitor:7.0.0-M2'
 }
 ```
 
